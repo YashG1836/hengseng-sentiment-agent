@@ -26,14 +26,16 @@ class Result:
 
 
 def engagement_weight(posts):
-    """How much attention a post got compared with other posts of the same source (0.3 to 5)."""
+    """How much attention a post got compared with other posts of the same source (0.3 to 5).
+
+    Logarithms, because a few posts get most of the views. A number the source does not give is left out.
+    """
     w = pd.Series(1.0, index=posts.index)
-    for _, g in posts.groupby("source"):
-        seen = pd.to_numeric(g["views"], errors="coerce")
-        acts = pd.to_numeric(g["likes"], errors="coerce").fillna(0) + pd.to_numeric(g["replies"], errors="coerce").fillna(0)
-        by_views = seen / seen.median() if seen.notna().any() and seen.median() > 0 else pd.Series(1.0, index=g.index)
-        by_acts = np.log1p(acts) / max(np.log1p(acts).mean(), 1e-9) if acts.sum() else pd.Series(1.0, index=g.index)
-        w[g.index] = (0.6 * by_views.fillna(1) + 0.4 * by_acts).clip(0.3, 5)
+    num = posts[["views", "likes", "replies"]].apply(pd.to_numeric, errors="coerce")
+    num["reactions"] = num[["likes", "replies"]].sum(axis=1, min_count=1)
+    for _, g in num.groupby(posts["source"]):
+        logs = np.log1p(g[["views", "reactions"]])
+        w[g.index] = (logs / logs.mean().where(logs.mean() > 0)).mean(axis=1).fillna(1).clip(0.3, 5)
     return w
 
 
@@ -45,8 +47,8 @@ def current_sentiment(posts, news_rows):
     return (float(np.mean(list(parts.values()))) if parts else 0.0), parts
 
 
-def usual_sentiment(earlier):
-    """Telegram is the only source with history before the window. Its earlier average shows what is normal for this stock."""
+def usual_telegram(earlier):
+    """Telegram is the only source with history before the window. Its earlier average shows what is normal there."""
     g = earlier[earlier["source"] == "Telegram"]
     return round(float(g["score"].mean()), 2) if len(g) >= 20 else None
 
@@ -71,8 +73,10 @@ def run(exchange, source="apify", refresh=False, placebo_rounds=60):
           f"({recent['source'].value_counts().to_dict()}), news: {len(items)}")
 
     # News counts as another dated text for the model.
-    signal = pd.concat([posts[["ticker", "posted_at", "score"]],
-                        items.rename(columns={"known_at": "posted_at"})[["ticker", "posted_at", "score"]]])
+    usable = features.covers_window(posts, now)
+    short_boards = sorted(posts.loc[~usable, "channel"].str.removeprefix("board ").unique())
+    cols = ["ticker", "source", "posted_at", "score"]
+    signal = pd.concat([posts.loc[usable, cols], items.rename(columns={"known_at": "posted_at"}).assign(source="News")[cols]])
     signal["posted_at"] = pd.to_datetime(signal["posted_at"], utc=True)
     table = features.build(bars, signal, exchange)
     oos = model.walk_forward(table)
@@ -107,7 +111,7 @@ def run(exchange, source="apify", refresh=False, placebo_rounds=60):
         rows.append({
             "ticker": a.ticker, "name": a.name, "price": last, "last_bar": bars[bars["ticker"] == a.ticker]["start"].iloc[-1],
             "mentions": p["id"].nunique(), "sentiment": score, "direction": direction(score),
-            "usual": usual_sentiment(earlier[earlier["ticker"] == a.ticker]), "by_source": {k: round(v, 2) for k, v in parts.items()},
+            "telegram_usual": usual_telegram(earlier[earlier["ticker"] == a.ticker]), "by_source": {k: round(v, 2) for k, v in parts.items()},
             "holders": int(p["holder"].fillna(False).astype(bool).sum()),
             "position": position, "why": why, **prices.levels(bars[bars["ticker"] == a.ticker]),
             "opens_session": bool(f["open_bar"]), "pred_return": float(f["pred"]), "pred_price": last * float(np.exp(f["pred"])),
@@ -117,4 +121,5 @@ def run(exchange, source="apify", refresh=False, placebo_rounds=60):
     summary = pd.DataFrame(rows).sort_values(["mentions", "sentiment"], ascending=False).reset_index(drop=True)
     return Result(exchange, summary, card, oos, recent, items, bars, placebo_p, validated,
                   {"made_at": now, "source": source, "posts_total": len(posts),
-                   "first_post": posts["posted_at"].min(), "alpha": predict.sentiment.alpha})
+                   "first_post": posts["posted_at"].min(), "alpha": predict.sentiment.alpha,
+                   "short_boards": short_boards})

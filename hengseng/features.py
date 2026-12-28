@@ -12,6 +12,7 @@ import pandas as pd
 DELAY = pd.Timedelta(minutes=5)
 PRICE = ["r1", "r3", "r7", "gap_ma20", "index_r1", "index_r7", "open_bar"]
 SENTIMENT = ["sent_6h", "sent_24h", "sent_change", "buzz"]
+LONGEST_WINDOW = pd.Timedelta(hours=120)
 
 
 def price_features(bars, exchange):
@@ -37,8 +38,19 @@ def price_features(bars, exchange):
     return df
 
 
+def covers_window(posts, now):
+    """True for each post the model may use.
+
+    Naver boards are read newest first, up to a limit. On a busy board that is only a few hours, and next to
+    days without any Naver post it would look like a sudden change. So a board counts for the model only if
+    its posts reach back over the longest window. All posts still count for the current sentiment.
+    """
+    first = posts.groupby(["source", "channel"])["posted_at"].transform("min")
+    return (posts["source"] != "Naver") | (first <= now - LONGEST_WINDOW)
+
+
 def sentiment_at(posts, times):
-    """Sentiment features of one ticker at each time. `posts` needs posted_at and score."""
+    """Sentiment features of one ticker at each time. `posts` needs posted_at, score and source."""
     posts = posts.sort_values("posted_at")
     t = posts["posted_at"].astype("int64").to_numpy()
     unit = pd.Timedelta(1, posts["posted_at"].dt.unit).value       # ns per stored tick
@@ -49,13 +61,17 @@ def sentiment_at(posts, times):
         end = np.searchsorted(t, known, side="right")
         start = np.searchsorted(t, known - int(pd.Timedelta(hours=hours).value / unit), side="right")
         n = end - start
-        return (cum[end] - cum[start]) / (n + 3), n      # +3 pulls thin windows towards neutral
+        return (cum[end] - cum[start]) / (n + 3)         # +3 pulls thin windows towards neutral
 
-    s6, _ = window(6)
-    s24, n24 = window(24)
-    s120, n120 = window(120)
-    return pd.DataFrame({"sent_6h": s6, "sent_24h": s24, "sent_change": s24 - s120,
-                         "buzz": np.log1p(n24) - np.log1p(n120 / 5)})
+    # Attention is counted on Telegram only: it is the one source collected in full for the whole history.
+    tg = t[(posts["source"] == "Telegram").to_numpy()]
+
+    def count(hours):
+        return np.searchsorted(tg, known, side="right") - np.searchsorted(
+            tg, known - int(pd.Timedelta(hours=hours).value / unit), side="right")
+
+    return pd.DataFrame({"sent_6h": window(6), "sent_24h": window(24), "sent_change": window(24) - window(120),
+                         "buzz": np.log1p(count(24)) - np.log1p(count(120) / 5)})
 
 
 def build(bars, posts, exchange):

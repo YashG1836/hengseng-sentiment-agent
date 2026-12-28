@@ -110,8 +110,9 @@ def collect_apify(exchange, days, refresh=False):
 
     if exchange.key == "HK":
         threads = run_actor(config.ACTORS["lihkg"], {
-            "mode": "search", "keywords": [a.aliases[0] for a in exchange.assets], "order": "desc_reply_time",
-            "dateFrom": since, "maxItems": config.LIHKG_THREADS_PER_ASSET}, config.BUDGET_USD["lihkg_search"], refresh)
+            "mode": "search", "keywords": [w for a in exchange.assets for w in (*a.aliases, a.codes[0])],
+            "order": "desc_reply_time", "dateFrom": since, "maxItems": config.LIHKG_THREADS_PER_KEYWORD},
+            config.BUDGET_USD["lihkg_search"], refresh)
         titles = {str(t["thread_id"]): t.get("title") or "" for t in threads if t.get("thread_id")}
         rows += [from_lihkg(t, titles=titles) for t in threads if t.get("created_at")]
         about = [t for t in threads if any(mentions(t.get("title") or "", a) for a in exchange.assets)]
@@ -121,6 +122,8 @@ def collect_apify(exchange, days, refresh=False):
             replies = run_actor(config.ACTORS["lihkg"], {
                 "mode": "thread", "threadIds": ids, "maxItems": len(ids),
                 "maxReplies": config.LIHKG_REPLIES_PER_THREAD}, config.BUDGET_USD["lihkg_threads"], refresh)
+            if not replies:
+                print("  warning: LIHKG refused to open the threads, so only their titles are used")
             rows += [from_lihkg(r, titles=titles) for r in replies if r.get("created_at")]
     return rows
 

@@ -14,7 +14,7 @@ p{margin:0 0 12px;max-width:78ch}small{color:var(--ink2);font-weight:400;font-si
 a{color:inherit;text-decoration-color:var(--ink2);text-underline-offset:2px}
 .scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--surface);font-size:13.5px}
 th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap;vertical-align:baseline}
-thead th{color:var(--ink2);font-weight:500;font-size:12px}tbody th{font-weight:600}tbody th small{display:block}td.n small+small,.summary td:nth-child(4) small{display:block}
+thead th{color:var(--ink2);font-weight:500;font-size:12px}tbody th{font-weight:600}tbody th small{display:block}td.n small+small,.summary td.n small{display:block}
 .n{text-align:right;font-variant-numeric:tabular-nums}
 .tag::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--ink2)}
 .tag.bullish::before{background:var(--blue)}.tag.bearish::before{background:var(--red)}
@@ -37,7 +37,7 @@ svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--in
 <div class="controls">Sort by <button data-sort="mentions" aria-pressed="true">Mentions</button><button data-sort="sentiment" aria-pressed="false">Sentiment</button></div>
 {{BODY}}
 <section><h2>How to read this</h2>
-<p><b>Sentiment</b> runs from -1 (bearish) to +1 (bullish). Each source gets the same weight, and posts with more views, likes and replies count more. Above +0.10 is Bullish, below -0.10 is Bearish. "Usual" is the average for the same stock on Telegram in the 35 days before. The scorer leans slightly positive, so the change from usual says more than the score alone.</p>
+<p><b>Sentiment</b> runs from -1 (bearish) to +1 (bullish). Each source gets the same weight, and posts with more views, likes and replies count more. Above +0.10 is Bullish, below -0.10 is Bearish. "Usually" next to Telegram is the average for the same stock there in the 35 days before. The scorer leans slightly positive on Telegram, so the change from usual says more than the score alone.</p>
 <p><b>Forecast n+1</b> is the close of the next hourly bar. If the market is closed, that is the first bar of the next session, so the range is wider because it covers the overnight gap.</p>
 <p><b>Position</b> stays Flat unless the model has beaten a no-change forecast on days it never saw, and the expected move is larger than the trading cost.</p>
 <p><b>Support and resistance</b> are the nearest price levels where the hourly chart turned before, over about 20 sessions.</p></section>

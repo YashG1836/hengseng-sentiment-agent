@@ -48,6 +48,8 @@ def run_actor(actor, run_input, budget_usd, refresh=False, wait_seconds=1500):
         print(f"  warning: {actor} ended as {run['status']} with {len(items)} rows (run {run['id']})")
     if run["status"] != "SUCCEEDED" and not items:
         raise RuntimeError(f"{actor}: run {run['id']} ended as {run['status']} without rows")
+    if not items:
+        return items        # often a block or a hiccup at the site, so the next run may try again
     config.CACHE.mkdir(parents=True, exist_ok=True)
     cache.write_text(json.dumps({"actor": actor, "input": run_input, "run_id": run["id"], "status": run["status"],
                                  "usage_usd": run.get("usageTotalUsd"), "items": items}, ensure_ascii=False))

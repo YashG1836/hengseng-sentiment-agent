@@ -50,11 +50,10 @@ def summary_table(result):
     e, out = result.exchange, []
     for r in result.summary.to_dict("records"):
         move = 100 * (r["pred_price"] / r["price"] - 1)
-        usual = f"<small>usual {r['usual']:+.2f}</small>" if pd.notna(r["usual"]) else ""
         out.append(f"""<tr data-mentions="{r['mentions']}" data-sentiment="{r['sentiment']:.4f}">
 <th scope="row">{html.escape(r['name'])}<small>{r['ticker']}</small></th>
 <td class="n">{money(r['price'], e)}</td><td class="n">{r['mentions']:,}</td>
-<td class="n">{r['sentiment']:+.2f}{usual}</td><td><span class="tag {r['direction'].lower()}">{r['direction']}</span></td>
+<td class="n">{r['sentiment']:+.2f}</td><td><span class="tag {r['direction'].lower()}">{r['direction']}</span></td>
 <td title="{r['why']}">{r['position']}</td>
 <td class="n">{money(r['support'], e)}</td><td class="n">{money(r['resistance'], e)}</td>
 <td class="n">{money(r['pred_price'], e)} <small>{move:+.2f}%</small></td>
@@ -78,7 +77,8 @@ def top_posts(result, ticker, n=3):
 
 
 def card(result, r):
-    by = ", ".join(f"{k} {v:+.2f}" for k, v in r["by_source"].items()) or "none"
+    usual = f" (usually {r['telegram_usual']:+.2f})" if pd.notna(r["telegram_usual"]) else ""
+    by = ", ".join(f"{k} {v:+.2f}{usual if k == 'Telegram' else ''}" for k, v in r["by_source"].items()) or "none"
     holders = f" {r['holders']} posts came from verified holders." if r["holders"] else ""
     return f"""<article class="card" data-mentions="{r['mentions']}" data-sentiment="{r['sentiment']:.4f}">
 <h4>{html.escape(r['name'])} <small>{r['ticker']}</small></h4>
@@ -101,6 +101,19 @@ def validation_table(result):
 against shuffled sentiment. A position needs all three p-values below 0.05.</p>"""
 
 
+def coverage_note(result):
+    """Say which posts the forecast could not use, and what LIHKG did not give."""
+    notes, posts = [], result.posts
+    short = [a.name for a in result.exchange.assets if a.ticker.split(".")[0] in result.meta.get("short_boards", [])]
+    if short:
+        notes.append(f"The newest {config.NAVER_POSTS_PER_STOCK} Naver posts for {', '.join(short)} cover less than 5 days, "
+                     "so they count in the current sentiment but not in the forecast, and the real number of mentions is higher.")
+    lihkg = posts[posts["source"] == "LIHKG"]
+    if len(lihkg) and lihkg["id"].str.endswith("/0").all():
+        notes.append("LIHKG did not let the scraper open threads in this run, so only thread titles were read.")
+    return f"<p class='muted'>{' '.join(notes)}</p>" if notes else ""
+
+
 def section(result):
     head, detail = verdict(result)
     e, made = result.exchange, result.meta["made_at"].tz_convert(result.exchange.tz)
@@ -108,6 +121,7 @@ def section(result):
     sources = ", ".join(f"{k} {v:,}" for k, v in result.posts.drop_duplicates("id")["source"].value_counts().items())
     return f"""<section id="{e.key}"><h2>{e.name}</h2>
 <p class="muted">{made:%d %b %Y, %H:%M} local time. Posts in the last {config.SOCIAL_DAYS} days: {sources or 'none'}. News articles: {len(result.news)}.</p>
+{coverage_note(result)}
 <p class="verdict"><b>{head}</b> {detail}</p>
 <div class="chart ranking" data-chart='{html.escape(json.dumps(ranking, ensure_ascii=False), quote=True)}'></div>
 {summary_table(result)}
@@ -137,7 +151,9 @@ inside the 80% range {s['inside_range']} of {s['checked']}, average error {s['ma
 
 def write_tables(results, folder):
     """The same numbers as CSV, and each post next to the first bar that could use it. No post text or author names."""
-    pd.concat([r.summary.assign(exchange=r.exchange.key) for r in results]).drop(columns=["by_source", "why"]).round(4).to_csv(folder / "summary.csv", index=False)
+    table = pd.concat([r.summary.assign(exchange=r.exchange.key) for r in results]).drop(columns=["by_source", "why"])
+    numbers = table.select_dtypes("number").columns
+    table.assign(**table[numbers].round(4)).to_csv(folder / "summary.csv", index=False)
     frames = []
     for r in results:
         for ticker, p in r.posts.groupby("ticker"):

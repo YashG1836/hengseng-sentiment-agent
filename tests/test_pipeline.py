@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from hengseng import apify, check, config, features, model, news, prices, report, sentiment, social
+from hengseng import apify, check, config, features, model, news, pipeline, prices, report, sentiment, social
 from hengseng.telegram_public import parse_page, to_number
 
 HK, KR = config.HK, config.KR
@@ -33,7 +33,7 @@ def make_bars(exchange, days=130, seed=0, per_day=6):
 def make_posts(exchange, bars, seed=1, per_day=25):
     rng, end = np.random.default_rng(seed), bars["start"].max()
     n = 45 * per_day
-    return pd.concat([pd.DataFrame({"ticker": a.ticker, "posted_at": end - pd.to_timedelta(rng.uniform(0, 45 * 24, n), unit="h"),
+    return pd.concat([pd.DataFrame({"ticker": a.ticker, "source": "Telegram", "posted_at": end - pd.to_timedelta(rng.uniform(0, 45 * 24, n), unit="h"),
                                     "score": rng.uniform(-1, 1, n)}) for a in exchange.assets], ignore_index=True)
 
 
@@ -110,6 +110,22 @@ def test_features_do_not_see_the_future():
     assert not np.allclose(table.loc[~before, "sent_24h"], changed.loc[~before, "sent_24h"])
 
 
+def test_a_few_hours_of_a_busy_board_do_not_look_like_a_jump_in_attention():
+    bars = make_bars(HK)
+    posts, now = make_posts(HK, bars).assign(channel="x"), bars["start"].max() + pd.Timedelta(hours=1)
+    burst = pd.DataFrame({"ticker": "0700.HK", "source": "Naver", "channel": "board A", "score": 1.0,
+                          "posted_at": now - pd.to_timedelta(np.linspace(0.2, 5, 120), unit="h")})
+    # The other board reaches back 200 hours. Its oldest post names the busy stock, which must not let the burst in.
+    old = burst.assign(ticker="9988.HK", channel="board B", posted_at=now - pd.to_timedelta(np.linspace(0.2, 200, 120), unit="h"))
+    old.loc[old.index[-1], "ticker"] = "0700.HK"
+    every = pd.concat([posts, burst, old], ignore_index=True)
+    kept = every[features.covers_window(every, now)]
+    assert set(kept.loc[kept["source"] == "Naver", "channel"]) == {"board B"} and len(kept) == len(posts) + 120
+    with_board, without = features.build(bars, kept, HK), features.build(bars, posts, HK)
+    pd.testing.assert_series_equal(with_board["buzz"], without["buzz"])        # attention is counted on Telegram only
+    assert not np.allclose(with_board["sent_24h"], without["sent_24h"])
+
+
 def test_training_uses_only_earlier_days(monkeypatch):
     table = features.build(make_bars(HK), make_posts(HK, make_bars(HK)), HK)
     seen, real = [], model.fit
@@ -138,6 +154,13 @@ def test_next_bar_row_uses_the_last_close():
     last = bars.groupby("ticker")["close"].last()
     assert len(ahead) == 5 and all(np.isclose(r.last_price, last[r.ticker]) for r in ahead.itertuples())
     assert (ahead["open_bar"] == 1).all()
+
+
+def test_attention_weight_follows_views_and_ignores_missing_numbers():
+    posts = pd.DataFrame({"source": ["Telegram"] * 4 + ["LIHKG"], "views": [1, 1, 40, 1000, None],
+                          "likes": [None] * 4 + [3], "replies": [None] * 5})
+    w = pipeline.engagement_weight(posts)
+    assert w[3] > w[2] > w[0] == w[1] >= 0.3 and w[4] == 1 and w.max() <= 5
 
 
 def test_levels_surround_the_price():
@@ -204,6 +227,9 @@ def test_apify_sends_the_spending_limit_and_pays_once(tmp_path, monkeypatch):
     assert apify.run_actor("u/x", {"q": 1}, 0.5) == [{"a": 1}] == apify.run_actor("u/x", {"q": 1}, 0.5)
     assert len(calls) == 1 and calls[0][0].endswith("/actors/u~x/runs") and calls[0][1] == {"maxTotalChargeUsd": 0.5}
     assert "test" not in "".join(p.read_text() for p in tmp_path.iterdir())     # the token is never written to disk
+    monkeypatch.setattr(Session, "get", lambda self, url, params=None, timeout=None: Reply([]))
+    assert apify.run_actor("u/x", {"q": 3}, 0.5) == apify.run_actor("u/x", {"q": 3}, 0.5) == []
+    assert len(calls) == 3                                                      # an empty answer is not kept, so it is asked again
     monkeypatch.setattr(config, "APIFY_TOKEN", "")
     with pytest.raises(RuntimeError, match="APIFY_TOKEN"):
         apify.run_actor("u/x", {"q": 2}, 0.5)

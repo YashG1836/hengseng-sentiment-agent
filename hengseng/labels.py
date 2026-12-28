@@ -3,8 +3,9 @@
   python -m hengseng.labels sample   write data/label_sample.jsonl (not in git): posts without their score
   python -m hengseng.labels score    compare the labels in data/ with the scorer
 
-data/sentiment_labels.csv was used to improve the scorer; data/sentiment_labels_test.csv was labelled afterwards
-and only used to measure it. Both were labelled by an LLM that could not see the scores, not by people.
+data/sentiment_labels.csv was used to improve the scorer. Two files were labelled afterwards and only used to measure it:
+data/sentiment_labels_test.csv (Telegram) and data/sentiment_labels_naver.csv (Naver boards, read from data/cache).
+All were labelled by an LLM that could not see the scores, not by people.
 
 Labels: 1 good news for this stock, 0 neutral or not about its price, -1 bad news.
 """
@@ -17,14 +18,22 @@ import pandas as pd
 from . import config, sentiment, social
 
 SAMPLE, LABELS = config.CACHE / "label_sample.jsonl", config.DATA / "sentiment_labels.csv"
-TEST = config.DATA / "sentiment_labels_test.csv"
+TESTS = [config.DATA / "sentiment_labels_test.csv", config.DATA / "sentiment_labels_naver.csv"]
 PER_LANGUAGE = 40
 
 
-def posts_with_scores():
+def cached_naver():
+    """Naver posts of earlier runs. Reads the cache only, so it never costs anything."""
+    items = [r for f in config.CACHE.glob("apify_naver-*.json") for r in json.loads(f.read_text())["items"]]
+    return social.match_assets(pd.DataFrame([social.from_naver(r) for r in items], columns=social.COLUMNS), config.KR)
+
+
+def posts_with_scores(naver=False):
     frames = []
     for e in config.EXCHANGES.values():
         p = social.collect(e, "direct")
+        if naver and e.key == "KR":
+            p = pd.concat([p, cached_naver()], ignore_index=True)
         words = {a.ticker: list(a.aliases) for a in e.assets}
         names = [words[t] for t in p["ticker"]]
         p["shown"] = [sentiment.around_mention(sentiment.clean(t, "ko"), w) for t, w in zip(p["text"], names)]
@@ -46,12 +55,14 @@ def sample():
 
 
 def score():
-    scored = posts_with_scores()[["id", "ticker", "score"]].drop_duplicates(["id", "ticker"])
-    for path in (LABELS, TEST):
+    scored = posts_with_scores(naver=True)[["id", "ticker", "score"]].drop_duplicates(["id", "ticker"])
+    for path in (LABELS, *TESTS):
         if not path.exists():
             continue
         lab = pd.read_csv(path).drop(columns="score", errors="ignore").merge(scored, on=["id", "ticker"])
         lab["score"] = lab["score"].round(3)
+        if lab.empty:
+            print(f"{path.stem}: none of these posts is in the cache any more")
         for lang, g in lab.groupby("lang"):
             guess = np.where(g["score"] > 0.33, 1, np.where(g["score"] < -0.33, -1, 0))
             both = (guess != 0) & (g["label"] != 0)

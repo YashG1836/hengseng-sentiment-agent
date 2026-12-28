@@ -45,7 +45,7 @@ HK = Exchange(
     key="HK", name="Hong Kong (HKEX)", tz="Asia/Hong_Kong", currency="HK$", index="^HSI", lang="zh",
     assets=(
         Asset("0700.HK", "Tencent", ("騰訊", "腾讯", "企鵝"), ("0700", "00700", "700")),
-        Asset("9988.HK", "Alibaba", ("阿里巴巴", "阿里", "BABA"), ("9988", "09988"), r"阿里(?:[·•]|山|地區|地区|健康|影業|影业)"),
+        Asset("9988.HK", "Alibaba", ("阿里巴巴", "阿里", "BABA"), ("9988", "09988"), r"艾阿里|阿里(?:[·•]|山|地區|地区|健康|影業|影业)"),
         Asset("3690.HK", "Meituan", ("美團", "美团"), ("3690", "03690")),
         Asset("1810.HK", "Xiaomi", ("小米",), ("1810", "01810")),
         Asset("0981.HK", "SMIC", ("中芯",), ("0981", "00981", "981")),
@@ -85,7 +85,7 @@ BUDGET_USD = {"lihkg_search": 0.45, "lihkg_threads": 1.20, "naver": 1.60, "teleg
 TELEGRAM_PRICE_USD = {"start": 0.005, "post": 0.00045}
 # The Telegram actor stops after 285 seconds, so busy channels need a run of their own.
 TELEGRAM_CHANNELS_PER_RUN = {"HK": 1, "KR": 4}
-LIHKG_THREADS_PER_ASSET = 40
+LIHKG_THREADS_PER_KEYWORD = 20
 LIHKG_REPLIES_PER_THREAD = 60
 LIHKG_THREADS_TO_OPEN = 8
 NAVER_POSTS_PER_STOCK = 120
