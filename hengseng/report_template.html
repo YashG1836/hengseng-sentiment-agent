@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HengSeng sentiment report</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--blue:#257de0;--red:#ec4647;--mid:#efefef}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--blue:#338ced;--red:#eb6263;--mid:#383838}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:1120px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 6px}h2{font-size:22px;margin:0 0 4px}h3{font-size:16px;margin:32px 0 10px}h4{font-size:15px;margin:0 0 8px}
+section{margin-top:44px;padding-top:28px;border-top:1px solid var(--grid)}
+p{margin:0 0 12px;max-width:78ch}small{color:var(--ink2);font-weight:400;font-size:12px}.muted{color:var(--ink2);font-size:13px}
+.verdict{margin:14px 0 20px}.notice{margin:18px 0 0;border:1px solid var(--grid);background:var(--surface);padding:10px 14px;border-radius:6px}
+a{color:inherit;text-decoration-color:var(--ink2);text-underline-offset:2px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;background:var(--surface);font-size:13.5px}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--grid);white-space:nowrap;vertical-align:baseline}
+thead th{color:var(--ink2);font-weight:500;font-size:12px}tbody th{font-weight:600}tbody th small{display:block}td.n small+small,.summary td:nth-child(4) small{display:block}
+.n{text-align:right;font-variant-numeric:tabular-nums}
+.tag::before{content:"";display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--ink2)}
+.tag.bullish::before{background:var(--blue)}.tag.bearish::before{background:var(--red)}
+.controls{display:flex;gap:8px;align-items:center;margin-top:18px;font-size:13px;color:var(--ink2)}
+.controls button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--grid);border-radius:6px;padding:5px 11px;cursor:pointer}
+.controls button[aria-pressed=true]{border-color:var(--ink);font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr));gap:16px}
+.card{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:16px;min-width:0}
+.card p{margin:8px 0 6px}details{font-size:13px}summary{cursor:pointer}.posts{margin:8px 0 0;padding-left:18px}.posts li{margin-bottom:8px;overflow-wrap:anywhere}.posts small{display:block}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:12.5px;color:var(--ink2);margin-bottom:12px}.legend span{display:flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--blue)}.legend i.dash{border-top:1.5px dashed var(--ink2)}
+.legend i.dot{width:9px;height:9px;border:0;border-radius:50%;background:var(--ink)}.legend i.up,.legend i.down{width:10px;height:10px;border:0;border-radius:2px;background:var(--blue)}.legend i.down{background:var(--red)}
+.chart{position:relative}.ranking{background:var(--surface);border:1px solid var(--grid);border-radius:8px;padding:14px 16px;margin-bottom:16px}
+svg{display:block;width:100%;height:auto;overflow:visible}svg text{fill:var(--ink2);font-size:12px;font-family:inherit}svg text.v{fill:var(--ink)}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--grid);border-radius:6px;padding:6px 9px;font-size:12.5px;line-height:1.4;box-shadow:0 2px 8px #0002;white-space:nowrap;opacity:0;z-index:2}
+.tip b{display:block}code{font-size:.92em}
+</style></head><body><main>
+<h1>HengSeng sentiment report</h1>
+<p class="muted">Retail and news sentiment for Hong Kong and Korean stocks, with a forecast for the next hourly bar. Student project, not investment advice.</p>
+<div class="controls">Sort by <button data-sort="mentions" aria-pressed="true">Mentions</button><button data-sort="sentiment" aria-pressed="false">Sentiment</button></div>
+{{BODY}}
+<section><h2>How to read this</h2>
+<p><b>Sentiment</b> runs from -1 (bearish) to +1 (bullish). Each source gets the same weight, and posts with more views, likes and replies count more. Above +0.10 is Bullish, below -0.10 is Bearish. "Usual" is the average for the same stock on Telegram in the 35 days before. The scorer leans slightly positive, so the change from usual says more than the score alone.</p>
+<p><b>Forecast n+1</b> is the close of the next hourly bar. If the market is closed, that is the first bar of the next session, so the range is wider because it covers the overnight gap.</p>
+<p><b>Position</b> stays Flat unless the model has beaten a no-change forecast on days it never saw, and the expected move is larger than the trading cost.</p>
+<p><b>Support and resistance</b> are the nearest price levels where the hourly chart turned before, over about 20 sessions.</p></section>
+</main><script>
+const NS="http://www.w3.org/2000/svg",css=v=>`var(--${v})`;
+function el(n,a,p,t){const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(t!=null)e.textContent=t;p&&p.appendChild(e);return e}
+function tip(box){const t=document.createElement("div");t.className="tip";box.appendChild(t);return{show(x,y,title,lines){t.textContent="";const b=document.createElement("b");b.textContent=title;t.appendChild(b);for(const l of lines){const d=document.createElement("div");d.textContent=l;t.appendChild(d)}const w=box.clientWidth;t.style.left=Math.max(0,Math.min(x+12,w-t.offsetWidth))+"px";t.style.top=Math.max(0,y-t.offsetHeight-8)+"px";t.style.opacity=1},hide(){t.style.opacity=0}}}
+const bar=(x,y,w,h,r,right)=>right?`M${x},${y}h${w-r}q${r},0 ${r},${r}v${h-2*r}q0,${r} ${-r},${r}h${-(w-r)}z`:`M${x},${y}h${-(w-r)}q${-r},0 ${-r},${r}v${h-2*r}q0,${r} ${r},${r}h${w-r}z`;
+const num=(v,c)=>c+v.toLocaleString("en",{minimumFractionDigits:v<1000?2:0,maximumFractionDigits:v<1000?2:0});
+function ranking(box,key){
+  const d=JSON.parse(box.dataset.chart).sort((a,b)=>b[key]-a[key]);box.textContent="";const T=tip(box);
+  const W=Math.max(260,box.clientWidth-32),slim=W<560,row=34,top=26,ph=top+d.length*row+4,H=slim?2*ph+18:ph,name=Math.min(150,W*(slim?.36:.3)),gap=28,cw=slim?W-name:(W-name-gap)/2;
+  const s=el("svg",{viewBox:`0 0 ${W} ${H}`,role:"img","aria-label":"Mentions and sentiment by asset"},box);
+  const mx=Math.max(...d.map(r=>r.mentions),1),lim=Math.max(.2,...d.map(r=>Math.abs(r.sentiment))),mid=(slim?name:name+cw+gap)+cw/2,y2=slim?ph+18:0;   // narrow screens: sentiment goes below mentions
+  const names=(y0)=>d.forEach((r,i)=>el("text",{x:name-10,y:y0+top+i*row+19,"text-anchor":"end",class:"v"},s,r.name.length>15&&name<140?r.name.slice(0,13)+"…":r.name));
+  el("text",{x:name,y:12},s,"Mentions, last 10 days");el("text",{x:mid,y:y2+12,"text-anchor":"middle"},s,"Sentiment score");names(0);if(slim)names(y2);
+  el("line",{x1:mid,x2:mid,y1:y2+top-4,y2:y2+ph,stroke:css("grid")},s);el("line",{x1:name,x2:name,y1:top-4,y2:ph,stroke:css("grid")},s);
+  d.forEach((r,i)=>{const h=18,w=Math.max(4,(cw-44)*r.mentions/mx),sw=Math.max(4,(cw/2-44)*Math.abs(r.sentiment)/lim),pos=r.sentiment>=0,ya=top+i*row+6,yb=y2+ya,val=(pos?"+":"")+r.sentiment.toFixed(2);
+    const hover=(g,y)=>{const f=()=>T.show(name+16,y+14,r.name,[`${r.mentions.toLocaleString("en")} mentions`,`sentiment ${val}`]);g.addEventListener("pointermove",f);g.addEventListener("focus",f);g.addEventListener("pointerleave",T.hide);g.addEventListener("blur",T.hide)};
+    const g=el("g",{tabindex:0},s);el("rect",{x:0,y:ya-8,width:W,height:row,fill:"transparent"},g);
+    el("path",{d:bar(name,ya,w,h,4,true),fill:css("blue"),opacity:.85},g);el("text",{x:name+w+6,y:ya+13,class:"v"},g,r.mentions.toLocaleString("en"));
+    const g2=slim?el("g",{tabindex:0},s):g;if(slim)el("rect",{x:0,y:yb-8,width:W,height:row,fill:"transparent"},g2);
+    el("path",{d:bar(mid,yb,sw,h,4,pos),fill:css(pos?"blue":"red")},g2);el("text",{x:mid+(pos?sw+6:-sw-6),y:yb+13,"text-anchor":pos?"start":"end",class:"v"},g2,val);
+    hover(g,ya);if(slim)hover(g2,yb)});
+}
+function price(box){
+  const d=JSON.parse(box.dataset.chart);box.textContent="";const T=tip(box),W=Math.max(260,box.clientWidth),R=8+6.7*Math.max(...[d.support,d.resistance].map(v=>num(v,d.currency).length+5)),H=190,S=62,n=d.close.length,iw=W-R-16,x=i=>i/(n-1)*iw;
+  let lo=Math.min(...d.close,d.support,d.low),hi=Math.max(...d.close,d.resistance,d.high);const pad=(hi-lo)*.06;lo-=pad;hi+=pad;const y=v=>8+(H-16)*(hi-v)/(hi-lo);
+  const s=el("svg",{viewBox:`0 0 ${W} ${H+S+20}`,role:"img","aria-label":`${d.name}: hourly close and daily sentiment`},box);
+  const labels=[];for(const[k,v]of[["Res.",d.resistance],["Sup.",d.support]]){el("line",{x1:0,x2:iw+16,y1:y(v),y2:y(v),stroke:css("ink2"),"stroke-width":1.5,"stroke-dasharray":"6 4"},s);labels.push([y(v),`${k} ${num(v,d.currency)}`])}
+  labels.sort((a,b)=>a[0]-b[0]);if(labels[1][0]-labels[0][0]<14)labels[1][0]=labels[0][0]+14;labels.forEach(l=>el("text",{x:iw+21,y:l[0]+4},s,l[1].replace(/ /," ")));
+  el("path",{d:d.close.map((v,i)=>(i?"L":"M")+x(i).toFixed(1)+","+y(v).toFixed(1)).join(""),fill:"none",stroke:css("blue"),"stroke-width":2,"stroke-linejoin":"round","stroke-linecap":"round"},s);
+  const px=iw+9;el("line",{x1:px,x2:px,y1:y(d.high),y2:y(d.low),stroke:css("ink"),"stroke-width":1.5},s);el("circle",{cx:px,cy:y(d.pred),r:5,fill:css("ink"),stroke:css("surface"),"stroke-width":2},s);
+  const base=H+S/2+4;el("line",{x1:0,x2:iw,y1:base,y2:base,stroke:css("grid")},s);el("text",{x:iw+21,y:base+4},s,"Sentiment");
+  let used=-99;d.sessions.forEach((q,i)=>{const a=x(q.from),b=x(q.to),cx=(a+b)/2,w=Math.min(24,Math.max(6,b-a-2));if(q.score!=null){const h=Math.max(2,Math.abs(q.score)*(S/2-3)),r=Math.min(4,h/2),up=q.score>=0,k=up?-1:1;
+      el("path",{d:`M${cx-w/2},${base}v${k*(h-r)}q0,${k*r} ${r},${k*r}h${w-2*r}q${r},0 ${r},${-k*r}v${-k*(h-r)}z`,fill:css(up?"blue":"red")},s)}
+    const tx=Math.max(18,cx);if(tx-used>46){used=tx;el("text",{x:tx,y:H+S+17,"text-anchor":"middle"},s,q.day)}});
+  const c=el("line",{y1:4,y2:H+S,stroke:css("ink2"),"stroke-width":1,opacity:0},s),dot=el("circle",{r:4,fill:css("blue"),stroke:css("surface"),"stroke-width":2,opacity:0},s);
+  const hit=el("rect",{x:0,y:0,width:W,height:H+S,fill:"transparent",tabindex:0,"aria-label":"Use left and right arrows to read values"},s);let cur=n-1;
+  const show=i=>{cur=i;if(i>=n){c.setAttribute("opacity",0);dot.setAttribute("opacity",0);T.show(px-150,y(d.pred),"Forecast for the next bar",[num(d.pred,d.currency),`80% range ${num(d.low,d.currency)} to ${num(d.high,d.currency)}`]);return}
+    const q=d.sessions.find(q=>i>=q.from&&i<=q.to);c.setAttribute("x1",x(i));c.setAttribute("x2",x(i));c.setAttribute("opacity",.5);dot.setAttribute("cx",x(i));dot.setAttribute("cy",y(d.close[i]));dot.setAttribute("opacity",1);
+    T.show(x(i),y(d.close[i]),num(d.close[i],d.currency),[d.time[i],q.score==null?"no posts that day":`${q.n} posts, sentiment ${(q.score>=0?"+":"")+q.score.toFixed(2)}`])};
+  const off=()=>{T.hide();c.setAttribute("opacity",0);dot.setAttribute("opacity",0)};
+  hit.addEventListener("pointermove",e=>{const r=s.getBoundingClientRect(),u=(e.clientX-r.left)*W/r.width;show(u>iw+3?n:Math.max(0,Math.min(n-1,Math.round(u/iw*(n-1)))))});hit.addEventListener("pointerleave",off);hit.addEventListener("blur",off);hit.addEventListener("focus",()=>show(cur));
+  hit.addEventListener("keydown",e=>{if(e.key=="ArrowLeft"||e.key=="ArrowRight"){e.preventDefault();show(Math.max(0,Math.min(n,cur+(e.key=="ArrowLeft"?-1:1))))}});
+}
+let key="mentions";const draw=()=>{document.querySelectorAll(".ranking").forEach(b=>ranking(b,key));document.querySelectorAll(".price").forEach(price)};
+document.querySelectorAll("[data-sort]").forEach(b=>b.addEventListener("click",()=>{key=b.dataset.sort;document.querySelectorAll("[data-sort]").forEach(o=>o.setAttribute("aria-pressed",o===b));
+  document.querySelectorAll(".summary tbody,.cards").forEach(p=>[...p.children].sort((a,c)=>c.dataset[key]-a.dataset[key]).forEach(n=>p.appendChild(n)));draw()}));
+let t;addEventListener("resize",()=>{clearTimeout(t);t=setTimeout(draw,120)});draw();
+</script></body></html>
