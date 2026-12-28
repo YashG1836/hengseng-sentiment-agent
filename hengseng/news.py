@@ -26,9 +26,11 @@ def search_exa(asset, exchange, days):
 
 
 def search_tavily(asset, exchange, days):
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d")
     r = requests.post("https://api.tavily.com/search", timeout=60,
                       headers={"Authorization": f"Bearer {config.TAVILY_API_KEY}"},
-                      json={"query": query(asset, exchange), "topic": "news", "days": days, "max_results": 10})
+                      json={"query": query(asset, exchange), "topic": "news", "max_results": 10,
+                            "start_date": since, "filter_by_published_date": True})
     r.raise_for_status()
     return [dict(ticker=asset.ticker, title=x.get("title") or "", url=x["url"], published_at=x.get("published_date"),
                  text=(x.get("content") or "")[:600], provider="tavily") for x in r.json()["results"]]
@@ -49,5 +51,8 @@ def collect(exchange, days=config.SOCIAL_DAYS, refresh=False):
     df = pd.DataFrame(rows, columns=COLUMNS)
     df["published_at"] = pd.to_datetime(df["published_at"], utc=True, errors="coerce", format="mixed")
     since = pd.Timestamp.now("UTC") - pd.Timedelta(days=days + 1)
+    # Many pages give a date without a time. The model may use those only once that day is over.
+    date_only = df["published_at"] == df["published_at"].dt.normalize()
+    df["known_at"] = df["published_at"] + pd.to_timedelta(date_only.astype(int), unit="D")
     # Undated pages cannot be placed on the time axis, so they are left out.
     return df[df["published_at"] >= since].drop_duplicates(["ticker", "url"]).reset_index(drop=True)

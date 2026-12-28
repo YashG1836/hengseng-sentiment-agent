@@ -221,6 +221,23 @@ def test_exa_rows(tmp_path, monkeypatch):
     assert len(df) == 5 and set(df["title"]) == {"T"}       # old and undated pages are left out
 
 
+def test_tavily_rows_and_dates_without_a_time(tmp_path, monkeypatch):
+    day, sent = (pd.Timestamp.now("UTC") - pd.Timedelta(days=2)).normalize(), []
+
+    class Reply:
+        def raise_for_status(self): pass
+        def json(self): return {"results": [{"title": "date only", "url": "a", "content": "x", "published_date": day.strftime("%Y-%m-%d")},
+                                            {"title": "with time", "url": "b", "content": "x", "published_date": (day + pd.Timedelta(hours=9)).isoformat()}]}
+    monkeypatch.setattr(news.requests, "post", lambda *a, json=None, **k: sent.append(json) or Reply())
+    monkeypatch.setattr(config, "CACHE", tmp_path)
+    monkeypatch.setattr(config, "EXA_API_KEY", "")
+    monkeypatch.setattr(config, "TAVILY_API_KEY", "test")
+    df = news.collect(KR).drop_duplicates("title").set_index("title")
+    assert sent[0]["filter_by_published_date"] and "days" not in sent[0]
+    assert df.loc["date only", "known_at"] == day + pd.Timedelta(days=1)
+    assert df.loc["with time", "known_at"] == day + pd.Timedelta(hours=9)
+
+
 def test_telegram_runs_share_one_budget(monkeypatch):
     caps = []
     monkeypatch.setattr(social, "run_actor", lambda actor, i, budget, refresh: caps.append(budget) or [{}] * 400)

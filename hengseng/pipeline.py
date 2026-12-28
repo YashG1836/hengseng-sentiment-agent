@@ -70,9 +70,9 @@ def run(exchange, source="apify", refresh=False, placebo_rounds=60):
     print(f"  posts: {len(posts)} in {config.HISTORY_DAYS} days, {len(recent)} in the last {config.SOCIAL_DAYS} "
           f"({recent['source'].value_counts().to_dict()}), news: {len(items)}")
 
-    # News counts as another dated text for the model. Its score is known from its publication time.
+    # News counts as another dated text for the model.
     signal = pd.concat([posts[["ticker", "posted_at", "score"]],
-                        items.rename(columns={"published_at": "posted_at"})[["ticker", "posted_at", "score"]]])
+                        items.rename(columns={"known_at": "posted_at"})[["ticker", "posted_at", "score"]]])
     signal["posted_at"] = pd.to_datetime(signal["posted_at"], utc=True)
     table = features.build(bars, signal, exchange)
     oos = model.walk_forward(table)
